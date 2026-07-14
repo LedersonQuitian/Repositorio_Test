@@ -4,8 +4,30 @@
  * Renderiza header, sidebar y navegación.
  */
 
+import { api } from './api.js?v=20260612-17';
+
 export async function initLayout(options = {}) {
   const { screenCode = 'home', pageTitle = 'Producto Maestro', productId = null } = options;
+  const currentUser = api.getCurrentUser();
+
+  const adminLinks = [];
+  if (api.can('product.create')) {
+    adminLinks.push(`<a class="nav-link ${screenCode === 'create-product' ? 'active' : ''}" href="#/create-product">Crear Producto</a>`);
+  }
+  if (api.can('categories.manage')) {
+    adminLinks.push(`<a class="nav-link ${screenCode === 'categories' ? 'active' : ''}" href="#/categories">Admin. de Categorías</a>`);
+  }
+  if (api.can('attributes.manage')) {
+    adminLinks.push(`<a class="nav-link ${screenCode === 'attributes' ? 'active' : ''}" href="#/attributes">Admin. de Atributos</a>`);
+  }
+  if (api.can('sku-attributes.manage')) {
+    adminLinks.push(`<a class="nav-link ${screenCode === 'sku-attributes' ? 'active' : ''}" href="#/sku-attributes">Atributos de SKUs</a>`);
+  }
+  if (api.can('users.manage')) {
+    adminLinks.push(`<a class="nav-link ${screenCode === 'users' ? 'active' : ''}" href="#/users">Admin. de Usuarios</a>`);
+  }
+
+  const showAdminSection = adminLinks.length > 0 && screenCode !== 'detail' && screenCode !== 'admin';
 
   // Actualizar título
   document.title = pageTitle + ' | Producto Maestro';
@@ -37,21 +59,10 @@ export async function initLayout(options = {}) {
             ` : ''}
             
             <!-- Administración (solo si no estás en Detalle o Admin de productos) -->
-            ${(screenCode !== 'detail' && screenCode !== 'admin') ? `
+            ${showAdminSection ? `
               <hr class="my-2 border-secondary">
               <small class="text-muted d-block mb-2">Administración:</small>
-              <a class="nav-link ${screenCode === 'create-product' ? 'active' : ''}" href="#/create-product">
-                Crear Producto
-              </a>
-              <a class="nav-link ${screenCode === 'categories' ? 'active' : ''}" href="#/categories">
-                Admin. de Categorías
-              </a>
-              <a class="nav-link ${screenCode === 'attributes' ? 'active' : ''}" href="#/attributes">
-                Admin. de Atributos
-              </a>
-              <a class="nav-link ${screenCode === 'sku-attributes' ? 'active' : ''}" href="#/sku-attributes">
-                Atributos de SKUs
-              </a>
+              ${adminLinks.join('')}
             ` : ''}
             <hr class="my-2 border-secondary">
             <small class="text-muted d-block mb-2">Estado:</small>
@@ -66,9 +77,17 @@ export async function initLayout(options = {}) {
         <header class="bg-primary text-white py-3 px-4 border-bottom">
           <div class="d-flex justify-content-between align-items-center">
             <h1 class="h5 mb-0" id="page-title">${pageTitle}</h1>
-            <button class="btn btn-sm btn-outline-light" id="reset-seed-btn" title="Restaurar datos de ejemplo">
-              🔄 Reset Seed
-            </button>
+            <div class="d-flex align-items-center gap-2">
+              <small class="text-white-50">${currentUser ? `${currentUser.displayName} (${currentUser.username})` : ''}</small>
+              ${api.can('categories.manage') ? `
+                <button class="btn btn-sm btn-outline-light" id="reset-seed-btn" title="Restaurar datos de ejemplo">
+                  Reset Seed
+                </button>
+              ` : ''}
+              <button class="btn btn-sm btn-light" id="logout-btn" title="Cerrar sesión">
+                Salir
+              </button>
+            </div>
           </div>
         </header>
 
@@ -119,13 +138,20 @@ export async function initLayout(options = {}) {
   document.head.appendChild(style);
 
   // Setup reset button
-  document.getElementById('reset-seed-btn').addEventListener('click', async () => {
-    if (confirm('¿Restaurar datos a ejemplo original?')) {
-      const { api } = await import('./api.js?v=20260612-17');
-      await api.resetToSeed();
-      alert('Datos restaurados. Recargando...');
-      window.location.reload();
-    }
+  const resetSeedButton = document.getElementById('reset-seed-btn');
+  if (resetSeedButton) {
+    resetSeedButton.addEventListener('click', async () => {
+      if (confirm('¿Restaurar datos a ejemplo original?')) {
+        await api.resetToSeed();
+        alert('Datos restaurados. Recargando...');
+        window.location.reload();
+      }
+    });
+  }
+
+  document.getElementById('logout-btn').addEventListener('click', () => {
+    api.logout();
+    window.location.hash = '#/login';
   });
 
   // Actualizar status

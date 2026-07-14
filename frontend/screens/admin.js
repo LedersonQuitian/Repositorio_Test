@@ -42,6 +42,11 @@ export async function renderAdmin(productId = null) {
   const catalogOptions = api.getCatalogOptions();
   const allSkus = api.getSkus();
 
+  function getInheritedPrefix(productType) {
+    const currentPrefixConfig = api.getProductIdPrefixes();
+    return currentPrefixConfig.byProductType[productType] || currentPrefixConfig.availablePrefixes[0] || '';
+  }
+
   const product = api.getProductById(productId);
   
   if (!product) {
@@ -132,6 +137,12 @@ export async function renderAdmin(productId = null) {
               </div>
 
               <div class="col-12">
+                <div class="alert alert-light border mb-0" id="id-preview-box">
+                  Prefijo heredado por tipo: <strong id="id-preview-value">-</strong>
+                </div>
+              </div>
+
+              <div class="col-12">
                 <h6 class="mt-2">SKUs asociados</h6>
                 <div class="border rounded p-2" style="max-height: 220px; overflow: auto;" id="f-sku-list">
                   ${renderSkuCheckboxes(allSkus)}
@@ -208,6 +219,19 @@ export async function renderAdmin(productId = null) {
     `;
   }
 
+  function updateIdPreview() {
+    const prefix = getInheritedPrefix(productTypeEl.value);
+    if (!prefix) {
+      document.getElementById('id-preview-value').textContent = '-';
+      return;
+    }
+    document.getElementById('id-preview-value').textContent = prefix;
+  }
+
+  function syncPrefixFromProductType() {
+    updateIdPreview();
+  }
+
   function fillForm(product) {
     idEl.value = product.id || '';
     nameEl.value = product.name || '';
@@ -229,6 +253,7 @@ export async function renderAdmin(productId = null) {
     });
 
     updateDerivedPreview();
+    updateIdPreview();
   }
 
   function loadCategoryHierarchy(selectedCategoryId) {
@@ -318,7 +343,7 @@ export async function renderAdmin(productId = null) {
       };
 
       api.updateProduct(selectedId, payload);
-      showAlert('Cambios guardados correctamente', 'success');
+      showAlert('Cambios guardados correctamente.', 'success');
 
       // Recargar información del producto
       const updated = api.getProductById(selectedId);
@@ -340,6 +365,8 @@ export async function renderAdmin(productId = null) {
   document.querySelectorAll('.sku-checkbox').forEach(cb => {
     cb.addEventListener('change', updateDerivedPreview);
   });
+
+  productTypeEl.addEventListener('change', syncPrefixFromProductType);
 
   // Event listeners para jerarquía de categorías
   categoryLevel0El.addEventListener('change', function() {

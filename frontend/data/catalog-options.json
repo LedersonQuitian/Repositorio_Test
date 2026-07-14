@@ -21,6 +21,14 @@
     { "value": "Botella", "label": "Botella" },
     { "value": "Set", "label": "Set" }
   ],
+  "productIdPrefixes": {
+    "availablePrefixes": ["VAS", "BOT", "SET", "PM"],
+    "byProductType": {
+      "Vaso": "VAS",
+      "Botella": "BOT",
+      "Set": "SET"
+    }
+  },
   "shapes": [
     { "value": "Cilindro", "label": "Cilindro" },
     { "value": "Cubo", "label": "Cubo" },

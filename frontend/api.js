@@ -41,6 +41,16 @@ function ensureSkuCardinality(skuIds = [], productIdToIgnore = null) {
   }
 }
 
+function requirePermission(permission) {
+  const user = repo.getCurrentUser();
+  if (!user) {
+    throw new Error('Debes iniciar sesión para ejecutar esta acción.');
+  }
+  if (!repo.hasPermission(permission, user)) {
+    throw new Error('No tienes permisos para ejecutar esta acción.');
+  }
+}
+
 export const api = {
   
   /**
@@ -136,10 +146,18 @@ export const api = {
    * Crea un nuevo ProductMaster
    */
   createProduct: (productData) => {
+    requirePermission('product.create');
+
     const payload = {
       ...productData,
+      idPrefix: String(productData?.idPrefix || '').trim().toUpperCase(),
       skuIds: normalizeSkuIds(productData?.skuIds)
     };
+
+    const prefixes = repo.getProductIdPrefixes();
+    if (!payload.idPrefix || !prefixes.availablePrefixes.includes(payload.idPrefix)) {
+      throw new Error('Debes seleccionar un prefijo de ID válido.');
+    }
 
     const validation = rules.validateBasic(payload);
     const managedValidation = rules.validateManagedAttributes(payload.managedAttributes);
@@ -161,6 +179,8 @@ export const api = {
    * Actualiza un ProductMaster
    */
   updateProduct: (id, updates) => {
+    requirePermission('product.edit');
+
     const current = repo.getProductById(id);
     if (!current) {
       throw new Error(`Product ${id} not found`);
@@ -190,9 +210,21 @@ export const api = {
   },
 
   /**
+   * Reasigna el ID de un producto con base en prefijo
+   */
+  reassignProductIdPrefix: (productId, prefix) => {
+    requirePermission('product.edit');
+    const updated = repo.reassignProductIdPrefix(productId, prefix);
+    const skus = repo.getSkus();
+    return derive.enrichProductMasterWithDeriveds(updated, skus);
+  },
+
+  /**
    * Publica un ProductMaster (cambiar estado a 'published')
    */
   publishProduct: (id) => {
+    requirePermission('product.edit');
+
     const product = repo.getProductById(id);
     if (!product) throw new Error(`Product ${id} not found`);
 
@@ -219,13 +251,77 @@ export const api = {
    * Agrega una nueva opción a un atributo
    */
   addAttributeOption: (attributeName, optionData) => {
+    requirePermission('attributes.manage');
     return repo.addAttributeOption(attributeName, optionData);
+  },
+
+  /**
+   * Obtiene la configuración de prefijos para IDs de producto
+   */
+  getProductIdPrefixes: () => {
+    return repo.getProductIdPrefixes();
+  },
+
+  /**
+   * Agrega un prefijo a la lista administrable
+   */
+  addAvailableProductIdPrefix: (prefix) => {
+    requirePermission('attributes.manage');
+    return repo.addAvailableProductIdPrefix(prefix);
+  },
+
+  /**
+   * Actualiza un prefijo existente de la lista administrable
+   */
+  updateAvailableProductIdPrefix: (oldPrefix, newPrefix) => {
+    requirePermission('attributes.manage');
+    return repo.updateAvailableProductIdPrefix(oldPrefix, newPrefix);
+  },
+
+  /**
+   * Elimina un prefijo de la lista administrable
+   */
+  removeAvailableProductIdPrefix: (prefix) => {
+    requirePermission('attributes.manage');
+    return repo.removeAvailableProductIdPrefix(prefix);
+  },
+
+  /**
+   * Asigna prefijo para un tipo de producto
+   */
+  setProductTypePrefix: (productType, prefix) => {
+    requirePermission('attributes.manage');
+    return repo.setProductTypePrefix(productType, prefix);
+  },
+
+  /**
+   * Elimina prefijo específico para un tipo de producto
+   */
+  removeProductTypePrefix: (productType) => {
+    requirePermission('attributes.manage');
+    return repo.removeProductTypePrefix(productType);
+  },
+
+  /**
+   * Previsualiza el próximo ID para un tipo de producto
+   */
+  previewNextProductId: (productType, explicitPrefix = null) => {
+    return repo.previewNextProductId(productType, explicitPrefix);
+  },
+
+  /**
+   * Aplica la política de prefijos a productos existentes
+   */
+  applyProductIdPrefixesToExistingProducts: () => {
+    requirePermission('users.manage');
+    return repo.applyProductIdPrefixesToExistingProducts();
   },
 
   /**
    * Actualiza una opción de atributo
    */
   updateAttributeOption: (attributeName, oldValue, newOptionData) => {
+    requirePermission('attributes.manage');
     return repo.updateAttributeOption(attributeName, oldValue, newOptionData);
   },
 
@@ -233,6 +329,7 @@ export const api = {
    * Elimina una opción de atributo
    */
   deleteAttributeOption: (attributeName, value) => {
+    requirePermission('attributes.manage');
     return repo.deleteAttributeOption(attributeName, value);
   },
 
@@ -275,6 +372,7 @@ export const api = {
    * Agrega una nueva categoría
    */
   addCategory: (categoryData) => {
+    requirePermission('categories.manage');
     return repo.addCategory(categoryData);
   },
 
@@ -282,6 +380,7 @@ export const api = {
    * Actualiza una categoría
    */
   updateCategory: (categoryId, updates) => {
+    requirePermission('categories.manage');
     return repo.updateCategory(categoryId, updates);
   },
 
@@ -289,6 +388,7 @@ export const api = {
    * Elimina una categoría
    */
   deleteCategory: (categoryId) => {
+    requirePermission('categories.manage');
     return repo.deleteCategory(categoryId);
   },
 
@@ -296,6 +396,7 @@ export const api = {
    * Agrega una relación padre-hijo
    */
   addCategoryParent: (categoryId, parentId) => {
+    requirePermission('categories.manage');
     return repo.addCategoryParent(categoryId, parentId);
   },
 
@@ -303,13 +404,82 @@ export const api = {
    * Remueve una relación padre-hijo
    */
   removeCategoryParent: (categoryId, parentId) => {
+    requirePermission('categories.manage');
     return repo.removeCategoryParent(categoryId, parentId);
+  },
+
+  /**
+   * Inicia sesión
+   */
+  login: (username, password) => {
+    return repo.login(username, password);
+  },
+
+  /**
+   * Cierra sesión
+   */
+  logout: () => {
+    return repo.logout();
+  },
+
+  /**
+   * Obtiene usuario actual
+   */
+  getCurrentUser: () => {
+    return repo.getCurrentUser();
+  },
+
+  /**
+   * Verifica permiso del usuario actual
+   */
+  can: (permission) => {
+    return repo.hasPermission(permission);
+  },
+
+  /**
+   * Lista de roles
+   */
+  getRoles: () => {
+    return repo.getRoles();
+  },
+
+  /**
+   * Lista de usuarios
+   */
+  getUsers: () => {
+    requirePermission('users.manage');
+    return repo.getUsers();
+  },
+
+  /**
+   * Crea usuario
+   */
+  createUser: (userData) => {
+    requirePermission('users.manage');
+    return repo.createUser(userData);
+  },
+
+  /**
+   * Actualiza usuario
+   */
+  updateUser: (userId, updates) => {
+    requirePermission('users.manage');
+    return repo.updateUser(userId, updates);
+  },
+
+  /**
+   * Deshabilita usuario
+   */
+  disableUser: (userId) => {
+    requirePermission('users.manage');
+    return repo.disableUser(userId);
   },
 
   /**
    * Reestablece los datos a seed
    */
   resetToSeed: async () => {
+    requirePermission('users.manage');
     return repo.resetToSeed();
   }
 };

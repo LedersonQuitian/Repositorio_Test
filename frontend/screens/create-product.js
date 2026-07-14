@@ -34,6 +34,11 @@ export async function renderCreateProduct() {
   const catalogOptions = api.getCatalogOptions();
   const allSkus = api.getSkus();
 
+  function getInheritedPrefix(productType) {
+    const currentPrefixConfig = api.getProductIdPrefixes();
+    return currentPrefixConfig.byProductType[productType] || currentPrefixConfig.availablePrefixes[0] || '';
+  }
+
   contentEl.innerHTML = `
     <div class="row g-4">
       <div class="col-12">
@@ -93,6 +98,12 @@ export async function renderCreateProduct() {
               <div class="col-md-6">
                 <label class="form-label">Tipo de producto <span class="text-danger">*</span></label>
                 <select class="form-select" id="f-productType" required>${renderSelectOptions(catalogOptions.productTypes)}</select>
+              </div>
+
+              <div class="col-12">
+                <div class="alert alert-light border" id="id-preview-box">
+                  ID estimado: <strong id="id-preview-value">(selecciona tipo de producto)</strong>
+                </div>
               </div>
 
               <div class="col-12">
@@ -194,6 +205,21 @@ export async function renderCreateProduct() {
     `;
   }
 
+  function updateIdPreview() {
+    const productType = productTypeEl.value;
+    const selectedPrefix = getInheritedPrefix(productType);
+    if (!selectedPrefix) {
+      document.getElementById('id-preview-value').textContent = '(sin prefijo configurado)';
+      return;
+    }
+    const preview = api.previewNextProductId(productType || null, selectedPrefix);
+    document.getElementById('id-preview-value').textContent = preview;
+  }
+
+  function syncPrefixFromProductType() {
+    updateIdPreview();
+  }
+
   function clearForm() {
     nameEl.value = '';
     categoryLevel0El.value = '';
@@ -216,6 +242,7 @@ export async function renderCreateProduct() {
     });
 
     updateDerivedPreview();
+    updateIdPreview();
   }
 
   function buildPayload() {
@@ -234,6 +261,7 @@ export async function renderCreateProduct() {
         application: applicationEl.value,
         productType: productTypeEl.value
       },
+      idPrefix: getInheritedPrefix(productTypeEl.value),
       media: {
         mainImageUrl: mainImageUrlEl.value.trim(),
         thumbnailUrl: thumbnailUrlEl.value.trim(),
@@ -247,6 +275,12 @@ export async function renderCreateProduct() {
   function validateForm() {
     if (!nameEl.value.trim()) {
       throw new Error('El nombre es requerido.');
+    }
+    if (!productTypeEl.value.trim()) {
+      throw new Error('El tipo de producto es requerido.');
+    }
+    if (!getInheritedPrefix(productTypeEl.value)) {
+      throw new Error('No hay prefijo configurado para el tipo de producto seleccionado.');
     }
   }
 
@@ -289,6 +323,8 @@ export async function renderCreateProduct() {
   document.querySelectorAll('.sku-checkbox').forEach(cb => {
     cb.addEventListener('change', updateDerivedPreview);
   });
+
+  productTypeEl.addEventListener('change', syncPrefixFromProductType);
 
   // Cargar categorías nivel 0
   const rootCategories = api.getRootCategories();
@@ -334,4 +370,5 @@ export async function renderCreateProduct() {
 
   // Inicializar
   clearForm();
+  syncPrefixFromProductType();
 }

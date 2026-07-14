@@ -10,9 +10,49 @@ import { renderCreateProduct } from './screens/create-product.js?v=20260612-17';
 import { renderAttributes } from './screens/attributes.js?v=20260612-17';
 import { renderCategories } from './screens/categories.js?v=20260612-17';
 import { renderSkuAttributes } from './screens/sku-attributes.js?v=20260612-17';
+import { renderLogin } from './screens/login.js?v=20260612-17';
+import { renderUsers } from './screens/users.js?v=20260612-17';
 
 // Estado global
 let isInitialized = false;
+
+const PUBLIC_SCREENS = new Set(['login']);
+
+const SCREEN_PERMISSIONS = {
+  catalog: 'catalog.view',
+  detail: 'product.view',
+  'create-product': 'product.create',
+  admin: 'product.edit',
+  attributes: 'attributes.manage',
+  categories: 'categories.manage',
+  'sku-attributes': 'sku-attributes.manage',
+  users: 'users.manage'
+};
+
+function canOpenScreen(screen) {
+  const currentUser = api.getCurrentUser();
+
+  if (!currentUser) {
+    if (!PUBLIC_SCREENS.has(screen)) {
+      window.location.hash = '#/login';
+      return false;
+    }
+    return true;
+  }
+
+  if (screen === 'login') {
+    window.location.hash = '#/catalog';
+    return false;
+  }
+
+  const requiredPermission = SCREEN_PERMISSIONS[screen];
+  if (requiredPermission && !api.can(requiredPermission)) {
+    window.location.hash = '#/catalog';
+    return false;
+  }
+
+  return true;
+}
 
 /**
  * Parsea la ruta hash
@@ -32,9 +72,15 @@ function parseRoute() {
  */
 async function renderScreen() {
   const { screen, param } = parseRoute();
+  if (!canOpenScreen(screen)) {
+    return;
+  }
 
   try {
     switch (screen) {
+      case 'login':
+        await renderLogin();
+        break;
       case 'catalog':
         await renderCatalog();
         break;
@@ -56,9 +102,12 @@ async function renderScreen() {
       case 'sku-attributes':
         await renderSkuAttributes();
         break;
+      case 'users':
+        await renderUsers();
+        break;
       default:
         // Redirigir a catalog
-        window.location.hash = '#/catalog';
+        window.location.hash = api.getCurrentUser() ? '#/catalog' : '#/login';
     }
   } catch (error) {
     console.error('Error rendering screen:', error);
